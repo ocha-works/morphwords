@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MORPHWORDS — the word game where letters change their minds</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    background: linear-gradient(180deg, #101736 0%, #1b2450 55%, #27336e 100%);
+    color: #eef1ff;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; padding: 10px 8px 16px;
+    user-select: none; -webkit-user-select: none;
+  }
+  header { text-align: center; margin-bottom: 6px; }
+  h1 {
+    font-size: 34px; letter-spacing: 4px; font-weight: 800;
+    background: linear-gradient(90deg, #ffd166, #7bf1a8, #6ec3ff, #c39bff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .tagline { font-size: 13px; color: #aab4e8; margin-top: 2px; }
+  #hud {
+    display: flex; gap: 18px; align-items: center; justify-content: center;
+    flex-wrap: wrap; margin: 8px 0 6px; font-size: 15px;
+  }
+  .hud-item b { font-size: 20px; color: #ffd166; }
+  #splash-wrap { display: flex; align-items: center; gap: 6px; }
+  #splash-meter {
+    width: 130px; height: 12px; border: 2px solid #6ec3ff; border-radius: 7px;
+    overflow: hidden; background: rgba(255,255,255,.08);
+  }
+  #splash-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #3d9bff, #36c5f0);
+    transition: width .25s ease;
+  }
+  #field {
+    position: relative; width: min(680px, 96vw); height: 400px;
+    background:
+      repeating-linear-gradient(90deg, rgba(255,255,255,.045) 0 2px, transparent 2px 113.3px),
+      linear-gradient(180deg, rgba(255,255,255,.05), rgba(0,0,0,.18));
+    border: 2px solid rgba(140,160,255,.45); border-radius: 14px;
+    overflow: hidden; touch-action: manipulation;
+  }
+  #waterline {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
+    background: linear-gradient(180deg, rgba(54,197,240,.35), rgba(30,110,220,.55));
+    transition: height .25s ease; pointer-events: none;
+  }
+  .tile {
+    position: absolute; width: 52px; height: 58px; margin-left: -26px;
+    background: linear-gradient(180deg, #fdfdff, #d9e1ff);
+    color: #232a52; border-radius: 10px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 30px; font-weight: 800;
+    box-shadow: 0 4px 10px rgba(0,0,0,.35), inset 0 -4px 0 rgba(60,80,180,.25);
+  }
+  .tile .morphbar {
+    position: absolute; left: 6px; right: 6px; bottom: 5px; height: 5px;
+    border-radius: 3px; background: #ff9f43;
+    transform-origin: left center;
+  }
+  .tile .pts {
+    position: absolute; top: 3px; right: 6px; font-size: 10px; font-weight: 700; color: #778;
+  }
+  .tile.wild {
+    background: linear-gradient(180deg, #fff3c4, #ffd166);
+    box-shadow: 0 0 16px rgba(255,209,102,.75), 0 4px 10px rgba(0,0,0,.35), inset 0 -4px 0 rgba(180,120,20,.35);
+  }
+  .chip.wild { background: linear-gradient(180deg, #fff3c4, #ffd166); }
+  .tile.flip { animation: flip .28s ease; }
+  @keyframes flip { 0% { transform: rotateX(0); } 50% { transform: rotateX(88deg); } 100% { transform: rotateX(0); } }
+  .floater {
+    position: absolute; font-size: 22px; font-weight: 800; color: #7bf1a8;
+    pointer-events: none; animation: floatup 1s ease-out forwards; text-shadow: 0 2px 6px rgba(0,0,0,.5);
+  }
+  @keyframes floatup { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-46px); } }
+  #dock { width: min(680px, 96vw); margin-top: 10px; }
+  .dock-label { font-size: 12px; letter-spacing: 2px; color: #93a0d8; margin: 4px 0 4px; }
+  #slot, #rack { display: flex; gap: 6px; min-height: 56px; flex-wrap: wrap; }
+  #slot {
+    background: rgba(255,209,102,.10); border: 2px dashed rgba(255,209,102,.55);
+    border-radius: 12px; padding: 6px; align-items: center;
+  }
+  #slot .placeholder { color: #8d97c4; font-size: 14px; padding-left: 6px; }
+  #rack { padding: 6px 2px; align-items: center; }
+  .chip {
+    width: 46px; height: 50px; border-radius: 9px; cursor: pointer;
+    background: linear-gradient(180deg, #fdfdff, #d9e1ff); color: #232a52;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 25px; font-weight: 800; position: relative;
+    box-shadow: 0 3px 7px rgba(0,0,0,.3), inset 0 -3px 0 rgba(60,80,180,.25);
+  }
+  .chip .pts { position: absolute; top: 2px; right: 5px; font-size: 9px; font-weight: 700; color: #778; }
+  .chip.in-slot { background: linear-gradient(180deg, #ffe9a8, #ffd166); }
+  #controls { display: flex; gap: 10px; margin-top: 8px; align-items: center; flex-wrap: wrap; }
+  button {
+    font: inherit; font-weight: 700; border: none; border-radius: 10px;
+    padding: 10px 20px; cursor: pointer; font-size: 16px;
+  }
+  #submit-btn { background: linear-gradient(180deg, #7bf1a8, #37c978); color: #0c2b18; }
+  #submit-btn:hover { filter: brightness(1.08); }
+  #clear-btn { background: #3a4478; color: #dfe6ff; }
+  #message { font-size: 15px; min-height: 22px; color: #ffd166; }
+  #message.bad { color: #ff7b93; }
+  #message.good { color: #7bf1a8; }
+  .overlay {
+    position: fixed; inset: 0; background: rgba(8, 11, 32, .78);
+    display: flex; align-items: center; justify-content: center; z-index: 10; padding: 12px;
+  }
+  .panel {
+    background: linear-gradient(180deg, #232c5e, #1a2148);
+    border: 2px solid rgba(140,160,255,.5); border-radius: 18px;
+    max-width: 560px; width: 100%; padding: 26px 30px; text-align: left;
+    box-shadow: 0 18px 50px rgba(0,0,0,.5);
+  }
+  .panel h2 { font-size: 27px; margin-bottom: 10px; text-align: center; letter-spacing: 2px; }
+  .panel h3 { font-size: 16px; color: #ffd166; margin: 14px 0 5px; }
+  .panel p, .panel li { font-size: 15px; line-height: 1.55; color: #dfe4ff; }
+  .panel ul { padding-left: 20px; }
+  .panel .big-btn {
+    display: block; margin: 20px auto 4px; font-size: 19px; padding: 13px 38px;
+    background: linear-gradient(180deg, #ffd166, #f0a840); color: #3a2403; border-radius: 12px;
+  }
+  .panel .big-btn:hover { filter: brightness(1.08); }
+  .twist {
+    background: rgba(255,209,102,.12); border-left: 4px solid #ffd166;
+    padding: 9px 12px; border-radius: 0 8px 8px 0; margin-top: 8px;
+  }
+  #final-stats { text-align: center; font-size: 17px; line-height: 1.7; }
+  #final-stats b { color: #ffd166; font-size: 22px; }
+  .hidden { display: none !important; }
+  footer { margin-top: 10px; font-size: 12px; color: #7783b5; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MORPHWORDS</h1>
+  <div class="tagline">The word game where the letters keep changing their minds.</div>
+</header>
+
+<div id="hud">
+  <div class="hud-item">SCORE <b id="score">0</b></div>
+  <div class="hud-item">COMBO <b id="combo">×1</b></div>
+  <div class="hud-item">WORDS <b id="words">0</b></div>
+  <div class="hud-item">LEVEL <b id="level">1</b></div>
+  <div id="splash-wrap">💧 FLOOD
+    <div id="splash-meter"><div id="splash-fill"></div></div>
+    <span id="splash-count">0/10</span>
+  </div>
+</div>
+
+<div id="field"><div id="waterline"></div></div>
+
+<div id="dock">
+  <div class="dock-label">YOUR WORD — click rack letters to build, ENTER to score it</div>
+  <div id="slot"><span class="placeholder">Caught letters land in your rack below — build a word here…</span></div>
+  <div class="dock-label">RACK (max 8)</div>
+  <div id="rack"></div>
+  <div id="controls">
+    <button id="submit-btn">✔ Score word (Enter)</button>
+    <button id="clear-btn">↩ Put back (Esc)</button>
+    <div id="message"></div>
+  </div>
+</div>
+
+<div class="overlay" id="start-overlay">
+  <div class="panel">
+    <h2>✨ MORPHWORDS ✨</h2>
+    <p>Letters rain from the sky. Catch them, stack them in your rack, and spell real words to score before the flood rises!</p>
+    <div class="twist">
+      <b>The twist:</b> every falling letter <b>changes into a different letter</b> every couple of seconds — watch the orange bar under it! The letter you see is only yours if you grab it <i>now</i>. Wait too long and your E becomes a Q…
+    </div>
+    <h3>How to play</h3>
+    <ul>
+      <li><b>Catch:</b> click a falling letter, or press its key — but only the letter it shows <i>right now</i> counts.</li>
+      <li><b>Build:</b> click letters in your rack (or keep typing letters you own) to move them into the word slot.</li>
+      <li><b>Score:</b> press <b>Enter</b>. Real words of 3+ letters score their letter points × a length bonus. Longer words = much bigger points!</li>
+      <li><b>Golden tiles ★</b> are wild — they become any letter you need when you score a word.</li>
+      <li><b>Combo:</b> score words within 6 seconds of each other to grow a combo multiplier, up to ×2!</li>
+      <li><b>Don't drown:</b> every letter that splashes into the water raises the flood. 10 splashes and the game is over.</li>
+      <li><b>Backspace</b> takes back one letter, <b>Esc</b> empties the slot.</li>
+    </ul>
+    <button class="big-btn" id="start-btn">▶ Start catching!</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="over-overlay">
+  <div class="panel">
+    <h2>🌊 Flooded out!</h2>
+    <div id="final-stats"></div>
+    <button class="big-btn" id="again-btn">↻ Play again (R)</button>
+  </div>
+</div>
+
+<footer>MORPHWORDS — an original word game. No letters were harmed; several changed their minds.</footer>
+
+<script src="game.js"></script>
+</body>
+</html>
